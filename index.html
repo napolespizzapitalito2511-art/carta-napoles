@@ -121,6 +121,8 @@
   .big-art.foto img{object-fit:contain;transform:none!important}
   .art:has(img){background:var(--card)}
   .art img,.big-art img{mix-blend-mode:lighten}
+  .art img.recorte,.big-art img.recorte{mix-blend-mode:normal;object-fit:contain;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
+  .big-art img.recorte{filter:drop-shadow(0 14px 18px rgba(0,0,0,.5))}
   .art img{animation:fadein .35s ease}
   @keyframes fadein{from{opacity:0}to{opacity:1}}
   .art img{object-fit:contain}

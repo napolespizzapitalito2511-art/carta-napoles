@@ -113,7 +113,7 @@
 <script>
 const {esc,money,store,clone,hourTxt}=NAPOLES;
 const $=s=>document.querySelector(s);
-let D=null, FOTOS={}, dirtyFotos=new Set(), deletedFotos=new Set(), dirty=false, tab="pizzas", USER=null, saving=false;
+let D=null, FOTOS={}, ORIG={}, dirtyFotos=new Set(), deletedFotos=new Set(), dirty=false, tab="pizzas", USER=null, saving=false;
 const FB=NAPOLES.hasFirebase();
 function toast(t,ms){const el=$("#toast");el.textContent=t;el.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove("show"),ms||2200)}
 const uid=p=>(p||"p")+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
@@ -179,7 +179,7 @@ function itemEditor(list,i,n,o,kind){
       <label class="fl">Descripción<textarea class="f" rows="2" data-bind="${path}.desc" placeholder="Ingredientes, gramaje…">${esc(o.desc||"")}</textarea></label>
       ${extra}
       ${kind==="item"?addsEditor(path,o,"Adiciones de este producto (opcional)","El cliente las puede marcar al pedir; se suman al precio."):""}
-      <div class="tools">${agotado(path,o)}${o.foto&&FOTOS[o.foto]?`<label class="sw">🔍 Acercar foto<select class="zsel" data-zoom="${path}">${[1,1.1,1.2,1.35,1.5].map(z=>`<option value="${z}" ${(+o.zoom||1)===z?"selected":""}>${Math.round(z*100)}%</option>`).join("")}</select></label><button class="btn sm" data-act="reframe" data-path="${path}" title="Recorta el fondo y centra el producto">✨ Encuadrar</button>`:""}<span style="flex:1"></span>${tools(list,i,n)}</div>
+      <div class="tools">${agotado(path,o)}${o.foto&&FOTOS[o.foto]?`<label class="sw">🔍 Acercar foto<select class="zsel" data-zoom="${path}">${[1,1.1,1.2,1.35,1.5].map(z=>`<option value="${z}" ${(+o.zoom||1)===z?"selected":""}>${Math.round(z*100)}%</option>`).join("")}</select></label>${o.recorte?"":`<button class="btn sm" data-act="reframe" data-path="${path}" title="Centra el producto y acerca la foto">✨ Encuadrar</button>`}<button class="btn sm" data-act="cutbg" data-path="${path}" title="Quita el fondo con inteligencia artificial">✂️ ${o.recorte?"Rehacer recorte":"Quitar fondo"}</button>${ORIG[o.foto]?`<button class="btn sm" data-act="undocut" data-path="${path}">↩ Deshacer</button>`:""}`:""}<span style="flex:1"></span>${tools(list,i,n)}</div>
     </div></div>`;
 }
 
@@ -235,7 +235,7 @@ function renderDiseno(){
         <h3 class="h3">Logos y portada</h3>
         <div class="g2 g-logos">
           <div><div class="thumb round">${d.logo&&FOTOS[d.logo]?`<img src="${FOTOS[d.logo]}">`:"<span style='font-size:13px;color:var(--muted)'>Sin logo<br>(se usa la letra)</span>"}</div>${photoBtns("diseno",d,"logo","logo")}<small class="hh">Mejor cuadrado y con fondo, PNG o JPG.</small></div>
-          <div><div class="thumb wide">${d.logoLargo&&FOTOS[d.logoLargo]?`<img src="${FOTOS[d.logoLargo]}" style="object-fit:contain">`:"<span style='font-size:13px;color:var(--muted)'>Sin logo largo<br>(se usa el nombre)</span>"}</div>${photoBtns("diseno",d,"logoLargo","logo largo")}<small class="hh">Logo horizontal, ideal PNG sin fondo. Al bajar en la carta se desliza a la derecha.</small></div>
+          <div><div class="thumb wide">${d.logoLargo&&FOTOS[d.logoLargo]?`<img src="${FOTOS[d.logoLargo]}" style="object-fit:contain">`:"<span style='font-size:13px;color:var(--muted)'>Sin logo largo<br>(se usa el nombre)</span>"}</div>${photoBtns("diseno",d,"logoLargo","logo largo")}<small class="hh">Logo horizontal, ideal PNG sin fondo. Al bajar en la carta baja suavemente y se desvanece.</small></div>
           <div><div class="thumb">${d.portada&&FOTOS[d.portada]?`<img src="${FOTOS[d.portada]}">`:"<span style='font-size:13px;color:var(--muted)'>Sin portada<br>(color + patrón)</span>"}</div>${photoBtns("diseno",d,"portada","portada")}<small class="hh">Foto horizontal para el fondo del encabezado.</small></div>
         </div>
       </div>
@@ -244,6 +244,7 @@ function renderDiseno(){
         <label class="sw ${d.autoEncuadre!==false?"on":""}" style="justify-self:start"><input type="checkbox" data-bool="diseno.autoEncuadre" ${d.autoEncuadre!==false?"checked":""}> Encuadrar automáticamente las fotos nuevas</label>
         <small class="hh">Recorta el fondo sobrante y deja el producto centrado y cerca.</small>
         <div><button class="btn sm" data-act="reframeall">✨ Encuadrar todas las fotos que ya están</button></div>
+        <div><button class="btn sm" data-act="cutall">✂️ Quitar el fondo a todas las fotos</button> <small style="color:var(--muted)">La primera vez tarda un poco (descarga el recortador). Revisa cada foto y luego toca Guardar cambios.</small></div>
       </div>
       <div class="box fields">
         <h3 class="h3">Combinaciones listas</h3>
@@ -328,7 +329,7 @@ document.addEventListener("change",async e=>{
     try{toast("Procesando imagen…");const key=t.dataset.key||"foto";let data=await resize(t.files[0],key==="logo"?{max:400,png:true}:key==="logoLargo"?{max:900,png:true}:key==="portada"?{max:1400}:{max:1000});
       if(key==="foto"&&D.diseno.autoEncuadre!==false)data=await NAPOLES.autoEncuadre(data);const o=get(t.dataset.photo);
       if(o[key]){deletedFotos.add(o[key]);dirtyFotos.delete(o[key])}
-      const id=uid("f_");FOTOS[id]=data;o[key]=id;dirtyFotos.add(id);deletedFotos.delete(id);markDirty();render();toast("Foto lista. Recuerda guardar.")}
+      const id=uid("f_");FOTOS[id]=data;o[key]=id;if(key==="foto")delete o.recorte;dirtyFotos.add(id);deletedFotos.delete(id);markDirty();render();toast("Foto lista. Recuerda guardar.")}
     catch(err){toast("No se pudo leer la imagen")}}
 });
 document.addEventListener("click",async e=>{
@@ -350,7 +351,18 @@ document.addEventListener("click",async e=>{
   else if(a==="addsize"){D.pizzas.tamanos.push({id:uid("t"),nombre:"",sabores:1,precio:""});markDirty();render()}
   else if(a==="addsede"){D.sedes.push({nombre:"",wa:""});markDirty();render()}
   else if(a==="reframe"){const o=get(t.dataset.path);if(!o.foto||!FOTOS[o.foto])return;t.textContent="Encuadrando…";FOTOS[o.foto]=await NAPOLES.autoEncuadre(FOTOS[o.foto]);delete o.zoom;dirtyFotos.add(o.foto);markDirty();render();toast("Foto encuadrada. Recuerda guardar.")}
-  else if(a==="reframeall"){const items=[...D.pizzas.sabores,...D.pizzas.especiales,...D.categorias.flatMap(c=>c.items)].filter(o=>o.foto&&FOTOS[o.foto]);t.disabled=true;let n=0;
+  else if(a==="cutbg"){const o=get(t.dataset.path);if(!o.foto||!FOTOS[o.foto])return;t.disabled=true;
+    try{const base=ORIG[o.foto]||FOTOS[o.foto];t.textContent="Preparando recortador…";
+      const r=await NAPOLES.quitarFondo(base,pc=>{t.textContent=`Descargando recortador ${pc}%`});
+      if(!ORIG[o.foto])ORIG[o.foto]=FOTOS[o.foto];FOTOS[o.foto]=r;o.recorte=true;delete o.zoom;dirtyFotos.add(o.foto);markDirty();render();toast("✂️ Fondo quitado. Revisa y toca Guardar cambios.",3500)}
+    catch(err){t.disabled=false;t.textContent="✂️ Quitar fondo";toast("No se pudo quitar el fondo de esta foto",3500)}}
+  else if(a==="undocut"){const o=get(t.dataset.path);if(!ORIG[o.foto])return;FOTOS[o.foto]=ORIG[o.foto];delete ORIG[o.foto];delete o.recorte;dirtyFotos.add(o.foto);markDirty();render();toast("Foto original recuperada")}
+  else if(a==="cutall"){const items=[...D.pizzas.sabores,...D.pizzas.especiales,...D.categorias.flatMap(c=>c.items)].filter(o=>o.foto&&FOTOS[o.foto]&&!o.recorte);
+    if(!items.length){toast("Todas las fotos ya tienen el fondo quitado");return}t.disabled=true;let n=0,bad=0;
+    for(const o of items){n++;t.textContent=`Quitando fondo ${n}/${items.length}…`;
+      try{const r=await NAPOLES.quitarFondo(FOTOS[o.foto],pc=>{t.textContent=`Descargando recortador ${pc}%`});ORIG[o.foto]=FOTOS[o.foto];FOTOS[o.foto]=r;o.recorte=true;delete o.zoom;dirtyFotos.add(o.foto)}catch(err){bad++}}
+    markDirty();render();toast(`✂️ Listo: ${items.length-bad} fotos recortadas${bad?`, ${bad} no se pudieron`:""}. Revisa y toca Guardar cambios.`,5000)}
+  else if(a==="reframeall"){const items=[...D.pizzas.sabores,...D.pizzas.especiales,...D.categorias.flatMap(c=>c.items)].filter(o=>o.foto&&FOTOS[o.foto]&&!o.recorte);t.disabled=true;let n=0;
     for(const o of items){t.textContent=`Encuadrando ${++n}/${items.length}…`;FOTOS[o.foto]=await NAPOLES.autoEncuadre(FOTOS[o.foto]);dirtyFotos.add(o.foto)}
     markDirty();render();toast(`✓ ${items.length} fotos encuadradas. Revisa y toca Guardar cambios.`,4000)}
   else if(a==="addadd"){const o=get(t.dataset.path);o.adiciones=o.adiciones||[];o.adiciones.push({nombre:"",precio:""});markDirty();render();const ins=document.querySelectorAll(`[data-bind="${t.dataset.path}.adiciones.${o.adiciones.length-1}.nombre"]`);if(ins[0])ins[0].focus()}

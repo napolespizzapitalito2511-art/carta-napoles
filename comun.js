@@ -115,6 +115,45 @@ N.autoEncuadre = function(dataURL, out){
   });
 };
 
+/* ---------- Quitar fondo con IA (corre en el navegador, sin costo) ---------- */
+// Usa @imgly/background-removal (licencia AGPL; el código de esta carta es público en GitHub).
+N._bg = null;
+N.quitarFondo = async function(dataURL, progreso){
+  if (!N._bg) N._bg = import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm");
+  const mod = await N._bg, rb = mod.removeBackground || mod.default;
+  const src = await (await fetch(dataURL)).blob();
+  const out = await rb(src, { model: "isnet_fp16", output: { format: "image/png" },
+    progress: (k, cur, tot) => { if (progreso && tot) progreso(Math.round(cur / tot * 100)); } });
+  const url = URL.createObjectURL(out);
+  try { return await N.encuadrarRecorte(url); } finally { URL.revokeObjectURL(url); }
+};
+// Centra el producto recortado en un cuadro transparente, cerca y con margen parejo
+N.encuadrarRecorte = function(url, lado){
+  lado = lado || 720;
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement("canvas");
+      c.width = W; c.height = H; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      const paso = Math.max(1, Math.round(Math.max(W, H) / 400));
+      for (let y = 0; y < H; y += paso) for (let i = 0; i < W; i += paso) if (d[(y * W + i) * 4 + 3] > 40) {
+        if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) { rej(new Error("vacio")); return; }
+      const bw = x1 - x0 + paso, bh = y1 - y0 + paso, side = Math.max(bw, bh) * 1.12;
+      const o = document.createElement("canvas"); o.width = lado; o.height = lado; const ox = o.getContext("2d");
+      const k = lado / side; ox.imageSmoothingQuality = "high";
+      ox.drawImage(img, x0, y0, bw, bh, (lado - bw * k) / 2, (lado - bh * k) / 2, bw * k, bh * k);
+      let r = o.toDataURL("image/webp", 0.86);
+      if (!r.startsWith("data:image/webp")) r = o.toDataURL("image/png");
+      if (r.length > 900000) { o.width = o.height = 560; ox.drawImage(img, x0, y0, bw, bh, (560 - bw * k * 560 / lado) / 2, (560 - bh * k * 560 / lado) / 2, bw * k * 560 / lado, bh * k * 560 / lado); r = o.toDataURL("image/webp", 0.8); }
+      res(r);
+    };
+    img.onerror = () => rej(new Error("img"));
+    img.src = url;
+  });
+};
+
 /* ---------- Ilustraciones SVG (cuando no hay foto) ---------- */
 function rng(seed){ seed = String(seed || "x"); let h = 1779033703 ^ seed.length;
   for (let i = 0; i < seed.length; i++){ h = Math.imul(h ^ seed.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
@@ -123,7 +162,7 @@ const PALETA = ["#b8321f","#3f9a3a","#6b3b22","#f2a7a0","#f7d64a","#2b2b2b","#e9
 N.ARTES = { pizza:"Pizza", fries:"Papas / salchipapa", picada:"Picada", patacon:"Patacón", cone:"Helado", drink:"Bebida", bowl:"Adición / salsa", burger:"Hamburguesa" };
 
 N.art = function(item, fotos){
-  if (item && item.foto && fotos && fotos[item.foto]) { const z = +item.zoom || 1; return `<img src="${fotos[item.foto]}" alt="" loading="lazy" decoding="async"${z !== 1 ? ` style="transform:scale(${z})"` : ""}>`; }
+  if (item && item.foto && fotos && fotos[item.foto]) { const z = +item.zoom || 1; return `<img src="${fotos[item.foto]}" alt="" loading="lazy" decoding="async"${item.recorte ? ` class="recorte"` : ""}${z !== 1 ? ` style="transform:scale(${z})"` : ""}>`; }
   const a = (item && item.art) || { t: "bowl" }, r = rng(item && item.id);
   if (a.t === "pizza") {
     const cols = (a.c && a.c.length) ? a.c : [PALETA[Math.floor(r()*8)], PALETA[Math.floor(r()*8)]];
