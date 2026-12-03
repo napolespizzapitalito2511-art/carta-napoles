@@ -368,7 +368,7 @@ document.addEventListener("click",async e=>{
   else if(a==="addadd"){const o=get(t.dataset.path);o.adiciones=o.adiciones||[];o.adiciones.push({nombre:"",precio:""});markDirty();render();const ins=document.querySelectorAll(`[data-bind="${t.dataset.path}.adiciones.${o.adiciones.length-1}.nombre"]`);if(ins[0])ins[0].focus()}
   else if(a==="addopt"){const o=get(t.dataset.path);if(!o.opciones||!o.opciones.length){o.opciones=[{nombre:"",precio:o.precio||""}];delete o.precio}else o.opciones.push({nombre:"",precio:""});markDirty();render()}
   else if(a==="noopts"){const o=get(t.dataset.path);o.precio=(o.opciones&&o.opciones[0]&&o.opciones[0].precio)||"";delete o.opciones;markDirty();render()}
-  else if(a==="nophoto"){const o=get(t.dataset.path),key=t.dataset.key||"foto";if(o[key]){deletedFotos.add(o[key]);dirtyFotos.delete(o[key]);o[key]=""}markDirty();render()}
+  else if(a==="nophoto"){const o=get(t.dataset.path),key=t.dataset.key||"foto";if(o[key]){deletedFotos.add(o[key]);dirtyFotos.delete(o[key]);delete o[key];if(key==="foto")delete o.recorte}markDirty();render()}
   else if(a==="resetcolors"){const b=NAPOLES.DISENO_BASE;Object.assign(D.diseno,{principal:b.principal,acento:b.acento,fondo:b.fondo,tarjeta:b.tarjeta,texto:b.texto,patron:b.patron,letra:b.letra});markDirty();render();toast("Colores originales restaurados. Recuerda guardar.")}
   else if(a==="preset"){Object.assign(D.diseno,PRESETS[+t.dataset.i].c);markDirty();render()}
   else if(a==="copyjson"){try{await navigator.clipboard.writeText(JSON.stringify(D,null,2));toast("Respaldo copiado")}catch(err){toast("No se pudo copiar")}}
@@ -400,6 +400,7 @@ async function save(){
   if(pr.length){toast("Revisa: "+pr.slice(0,3).join(" · ")+(pr.length>3?` (+${pr.length-3})`:""),5000);return}
   // borrar fotos que ya no usa ningún producto
   const used=new Set();JSON.stringify(D,(k,v)=>{if((k==="foto"||k==="logo"||k==="logoLargo"||k==="portada")&&v)used.add(v);return v});
+  delete FOTOS[""];delete FOTOS["undefined"];deletedFotos.delete("");dirtyFotos.delete("");  // ids vacíos rompen el guardado
   Object.keys(FOTOS).forEach(id=>{if(!used.has(id)){deletedFotos.add(id);dirtyFotos.delete(id)}});
   saving=true;render();
   const data=clone(D);data.actualizado={por:USER?USER.email:"demo",fecha:new Date().toISOString()};
@@ -407,8 +408,8 @@ async function save(){
     if(FB){
       const f=await NAPOLES.firebase();
       await f.fs.setDoc(f.fs.doc(f.db,"carta","actual"),data);
-      for(const id of dirtyFotos)await f.fs.setDoc(f.fs.doc(f.db,"fotos",id),{data:FOTOS[id]});
-      for(const id of deletedFotos)await f.fs.deleteDoc(f.fs.doc(f.db,"fotos",id));
+      for(const id of dirtyFotos)if(id&&FOTOS[id])await f.fs.setDoc(f.fs.doc(f.db,"fotos",id),{data:FOTOS[id]});
+      for(const id of deletedFotos)if(id)await f.fs.deleteDoc(f.fs.doc(f.db,"fotos",id));
     }else{
       deletedFotos.forEach(id=>delete FOTOS[id]);
       if(!store.set("napoles_carta_borrador",data))throw new Error("quota");
@@ -416,7 +417,7 @@ async function save(){
     }
     deletedFotos.forEach(id=>delete FOTOS[id]);dirtyFotos.clear();deletedFotos.clear();dirty=false;saving=false;render();toast("✓ Cambios guardados. La carta ya está actualizada.");
   }catch(err){saving=false;render();markDirty();
-    toast(String(err&&err.code||"").includes("permission")?"Tu usuario no tiene permiso para editar la carta.":"No se pudo guardar. Revisa la conexión e intenta otra vez.",5000)}
+    console.error("Error al guardar",err);toast(String(err&&err.code||"").includes("permission")?"Tu usuario no tiene permiso para editar la carta.":"No se pudo guardar ("+String(err&&(err.code||err.message)||"error").slice(0,80)+"). No recargues: avísale a Claude.",8000)}
 }
 
 /* ---------- Inicio ---------- */
