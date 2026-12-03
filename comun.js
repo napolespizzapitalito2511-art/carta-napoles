@@ -90,17 +90,24 @@ N.autoEncuadre = function(dataURL, out){
       const a = document.createElement("canvas"); a.width = aw; a.height = ah;
       const ax = a.getContext("2d"); ax.drawImage(img, 0, 0, aw, ah);
       const d = ax.getImageData(0, 0, aw, ah).data, px = (x, y) => { const k = (y * aw + x) * 4; return [d[k], d[k+1], d[k+2]]; };
-      const cs = [px(1,1), px(aw-2,1), px(1,ah-2), px(aw-2,ah-2)], bg = [0,1,2].map(i => Math.round(cs.reduce((t,c)=>t+c[i],0)/4));
-      let x0 = aw, y0 = ah, x1 = -1, y1 = -1;
-      for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) { const c = px(x, y);
-        if (Math.abs(c[0]-bg[0]) + Math.abs(c[1]-bg[1]) + Math.abs(c[2]-bg[2]) > 55) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-      if (x1 < 0 || (x1 - x0) < aw * 0.15) { res(dataURL); return; }
+      // fondo negro conocido: cuenta píxeles con brillo por fila/columna (ignora migas y ruido)
+      const lum = c => Math.max(c[0], c[1], c[2]), rows = new Array(ah).fill(0), cols = new Array(aw).fill(0);
+      for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) if (lum(px(x, y)) > 26) { rows[y]++; cols[x]++; }
+      const mr = aw * 0.02, mc = ah * 0.02;
+      let y0 = rows.findIndex(v => v > mr), x0 = cols.findIndex(v => v > mc);
+      let y1 = ah - 1 - [...rows].reverse().findIndex(v => v > mr), x1 = aw - 1 - [...cols].reverse().findIndex(v => v > mc);
+      if (y0 < 0 || x0 < 0 || (x1 - x0) < aw * 0.15) { res(dataURL); return; }
       const sx = W / aw, bx0 = x0 * sx, by0 = y0 * sx, bw = (x1 - x0 + 1) * sx, bh = (y1 - y0 + 1) * sx;
-      const side = Math.max(bw, bh) * 1.08, cx = bx0 + bw / 2, cy = by0 + bh / 2, L = cx - side / 2, T = cy - side / 2;
+      const side = Math.max(bw, bh) * 1.1, cx = bx0 + bw / 2, cy = by0 + bh / 2, L = cx - side / 2, T = cy - side / 2;
+      out = Math.max(320, Math.min(out, Math.round(side)));
       const c = document.createElement("canvas"); c.width = out; c.height = out; const cx2 = c.getContext("2d");
-      cx2.fillStyle = `rgb(${bg.join(",")})`; cx2.fillRect(0, 0, out, out);
+      cx2.fillStyle = "#000"; cx2.fillRect(0, 0, out, out);
       const k = out / side, sx0 = Math.max(0, L), sy0 = Math.max(0, T), sx1 = Math.min(W, L + side), sy1 = Math.min(H, T + side);
       cx2.drawImage(img, sx0, sy0, sx1 - sx0, sy1 - sy0, (sx0 - L) * k, (sy0 - T) * k, (sx1 - sx0) * k, (sy1 - sy0) * k);
+      // negro casi-negro → negro puro, para que no se vea el "recuadro" de la foto
+      const id = cx2.getImageData(0, 0, out, out), q = id.data;
+      for (let i = 0; i < q.length; i += 4) { const m = Math.max(q[i], q[i+1], q[i+2]); if (m < 28) { const f = Math.max(0, (m - 14) / 14); q[i] *= f; q[i+1] *= f; q[i+2] *= f; } }
+      cx2.putImageData(id, 0, 0);
       res(c.toDataURL("image/jpeg", 0.86));
     };
     img.onerror = () => res(dataURL);
@@ -116,7 +123,7 @@ const PALETA = ["#b8321f","#3f9a3a","#6b3b22","#f2a7a0","#f7d64a","#2b2b2b","#e9
 N.ARTES = { pizza:"Pizza", fries:"Papas / salchipapa", picada:"Picada", patacon:"Patacón", cone:"Helado", drink:"Bebida", bowl:"Adición / salsa", burger:"Hamburguesa" };
 
 N.art = function(item, fotos){
-  if (item && item.foto && fotos && fotos[item.foto]) { const z = +item.zoom || 1; return `<img src="${fotos[item.foto]}" alt="" loading="lazy"${z !== 1 ? ` style="transform:scale(${z})"` : ""}>`; }
+  if (item && item.foto && fotos && fotos[item.foto]) { const z = +item.zoom || 1; return `<img src="${fotos[item.foto]}" alt="" loading="lazy" decoding="async"${z !== 1 ? ` style="transform:scale(${z})"` : ""}>`; }
   const a = (item && item.art) || { t: "bowl" }, r = rng(item && item.id);
   if (a.t === "pizza") {
     const cols = (a.c && a.c.length) ? a.c : [PALETA[Math.floor(r()*8)], PALETA[Math.floor(r()*8)]];

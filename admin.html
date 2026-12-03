@@ -349,7 +349,7 @@ document.addEventListener("click",async e=>{
   else if(a==="addcat"){D.categorias.push({id:uid("c"),nombre:"Nueva categoría",items:[]});markDirty();render();window.scrollTo(0,document.body.scrollHeight)}
   else if(a==="addsize"){D.pizzas.tamanos.push({id:uid("t"),nombre:"",sabores:1,precio:""});markDirty();render()}
   else if(a==="addsede"){D.sedes.push({nombre:"",wa:""});markDirty();render()}
-  else if(a==="reframe"){const o=get(t.dataset.path);if(!o.foto||!FOTOS[o.foto])return;t.textContent="Encuadrando…";FOTOS[o.foto]=await NAPOLES.autoEncuadre(FOTOS[o.foto]);dirtyFotos.add(o.foto);markDirty();render();toast("Foto encuadrada. Recuerda guardar.")}
+  else if(a==="reframe"){const o=get(t.dataset.path);if(!o.foto||!FOTOS[o.foto])return;t.textContent="Encuadrando…";FOTOS[o.foto]=await NAPOLES.autoEncuadre(FOTOS[o.foto]);delete o.zoom;dirtyFotos.add(o.foto);markDirty();render();toast("Foto encuadrada. Recuerda guardar.")}
   else if(a==="reframeall"){const items=[...D.pizzas.sabores,...D.pizzas.especiales,...D.categorias.flatMap(c=>c.items)].filter(o=>o.foto&&FOTOS[o.foto]);t.disabled=true;let n=0;
     for(const o of items){t.textContent=`Encuadrando ${++n}/${items.length}…`;FOTOS[o.foto]=await NAPOLES.autoEncuadre(FOTOS[o.foto]);dirtyFotos.add(o.foto)}
     markDirty();render();toast(`✓ ${items.length} fotos encuadradas. Revisa y toca Guardar cambios.`,4000)}
